@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b90016">
+<meta name="description" content="Kasir sederhana Abbasy Cell & Mart">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Abbasy Kasir</title>
+<style>
+:root{--red:#b90016;--red2:#8e0010;--bg:#f5f6f8;--card:#fff;--text:#202124;--muted:#667085;--line:#e5e7eb;--green:#157347;--yellow:#fff3cd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:11px;padding:11px 13px;font-weight:650;background:#eee;color:#222}button.primary{background:var(--red);color:white}button.dark{background:#252525;color:#fff}button.small{padding:7px 9px;font-size:13px}button.danger{background:#ffe5e7;color:#a00012}.wrap{max-width:1100px;margin:auto;padding:12px 12px 90px}.top{background:var(--red);color:white;padding:15px 16px;position:sticky;top:0;z-index:5;box-shadow:0 2px 8px #0002}.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand h1{font-size:19px;margin:0}.brand small{opacity:.85}.tabs{display:flex;gap:7px;overflow:auto;padding-top:13px}.tab{white-space:nowrap;background:#ffffff20;color:#fff;padding:9px 12px}.tab.active{background:#fff;color:var(--red)}.panel{display:none}.panel.active{display:block}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 1px 2px #00005}.row{display:flex;gap:9px;align-items:center}.row>*{min-width:0}.row .grow{flex:1}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.field{display:flex;flex-direction:column;gap:5px;margin:8px 0}.field label{font-size:12px;color:var(--muted);font-weight:700}.field input,.field select,input,select{min-width:0;border:1px solid #cfd4dc;border-radius:10px;padding:11px;background:white;width:100%;color:var(--text)}h2{font-size:18px;margin:6px 0 12px}h3{font-size:15px;margin:5px 0 10px}.muted{color:var(--muted);font-size:13px}.money{font-variant-numeric:tabular-nums;font-weight:750}.stat{padding:13px;border-radius:13px;background:#fff;border:1px solid var(--line)}.stat b{display:block;font-size:19px;margin-top:5px}.pill{display:inline-block;border-radius:99px;padding:4px 8px;font-size:12px;background:#f1f3f5}.pill.low{background:#fff0c2;color:#805900}.list{display:flex;flex-direction:column;gap:8px}.item{border:1px solid var(--line);border-radius:12px;padding:11px;background:#fff}.itemtop{display:flex;justify-content:space-between;gap:8px}.itemname{font-weight:750}.itemactions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:600px}th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}th{background:#f8f8f8}.cartline{display:grid;grid-template-columns:1fr auto;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}.cartline input{width:76px;padding:7px}.totalbox{background:#fff4f4;border:1px solid #f4cbd0;padding:14px;border-radius:13px}.totalbox .big{font-size:25px;font-weight:850;color:var(--red)}.hidden{display:none!important}.notice{padding:11px;border-radius:10px;background:#fff3cd;color:#6b4d00;font-size:13px}.success{background:#e5f6ec;color:#14532d}.scanbox{background:#111;border-radius:13px;overflow:hidden;position:relative}.scanbox video{width:100%;max-height:300px;object-fit:cover}.footerhint{font-size:12px;color:var(--muted);line-height:1.5}.actions{display:flex;gap:8px;flex-wrap:wrap}.receipt{display:none}.divider{border:0;border-top:1px solid var(--line);margin:13px 0}
+@media(min-width:760px){.wrap{padding:20px 20px 50px}.layout{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.top{padding-left:max(16px,calc((100vw - 1060px)/2));padding-right:max(16px,calc((100vw - 1060px)/2))}}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.brand h1{font-size:17px}.card{padding:12px}.row.wrapsmall{flex-wrap:wrap}}
+@media print{body{background:#fff}.top,.wrap,.no-print{display:none!important}.receipt{display:block!important;font:12px monospace;color:#000;width:72mm;margin:0 auto}.receipt h2{text-align:center;font: bold 16px monospace}.receipt .center{text-align:center}.receipt hr{border:0;border-top:1px dashed #000}.receipt table{min-width:0;width:100%;font:11px monospace}.receipt th,.receipt td{padding:3px 0;border:0;font:11px monospace;background:#fff}.receipt .r{text-align:right}.receipt .line{display:flex;justify-content:space-between;gap:8px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div><h1>🔴 Abbasy Cell & Mart</h1><small>Kasir & stok barang</small></div><button class="small" onclick="showTab('settings')">⚙️</button></div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="sale" onclick="showTab('sale')">Kasir</button>
+    <button class="tab" data-tab="products" onclick="showTab('products')">Barang</button>
+    <button class="tab" data-tab="stock" onclick="showTab('stock')">Stok</button>
+    <button class="tab" data-tab="reports" onclick="showTab('reports')">Laporan</button>
+    <button class="tab" data-tab="settings" onclick="showTab('settings')">Backup</button>
+  </nav>
+</header>
+<main class="wrap">
+<section id="sale" class="panel active">
+  <div class="layout">
+  <div>
+    <div class="card">
+      <h2>Kasir baru</h2>
+      <div class="row">
+        <div class="grow"><input id="scanInput" placeholder="Scan / ketik barcode lalu Enter" autocomplete="off"></div>
+        <button class="primary" onclick="addByBarcode()">Tambah</button>
+      </div>
+      <div class="actions" style="margin-top:8px"><button onclick="startScan()">📷 Scan kamera</button><button onclick="stopScan()">Tutup kamera</button></div>
+      <div id="scanner" class="scanbox hidden" style="margin-top:10px"><video id="video" playsinline></video><div style="padding:8px;color:#fff;font-size:12px">Arahkan barcode ke kamera. Jika kamera tidak didukung, gunakan kolom barcode atau scanner Bluetooth USB/HID.</div></div>
+      <p class="footerhint">Scanner barcode Bluetooth yang berfungsi seperti keyboard biasanya bisa langsung mengetik kode ke kolom di atas lalu Enter.</p>
+    </div>
+    <div class="card"><div class="row"><h2 class="grow">Keranjang</h2><button class="small danger" onclick="clearCart()">Kosongkan</button></div><div id="cart"><p class="muted">Belum ada barang.</p></div></div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Pembayaran</h2>
+      <div class="totalbox"><div class="muted">Total transaksi</div><div id="cartTotal" class="big">Rp0</div><div id="cartCount" class="muted">0 jenis barang</div></div>
+      <div class="field"><label>Metode pembayaran</label><select id="payment"><option>Tunai</option><option>QRIS</option><option>Transfer</option></select></div>
+      <div class="field" id="cashField"><label>Uang diterima (Rp)</label><input id="cashReceived" type="number" min="0" inputmode="numeric" placeholder="Masukkan uang pelanggan"></div>
+      <div class="row"><div class="grow"><div class="muted">Kembalian</div><div id="change" class="money">Rp0</div></div><button class="primary" style="flex:1" onclick="checkout()">Selesaikan & cetak struk</button></div>
+      <p class="footerhint">QRIS/transfer di sini hanya mencatat metode pembayaran. Aplikasi tidak memproses pembayaran atau memverifikasi uang masuk otomatis.</p>
+    </div>
+    <div class="card"><h3>Ringkasan hari ini</h3><div class="grid"><div class="stat"><span class="muted">Omzet</span><b id="todaySales">Rp0</b></div><div class="stat"><span class="muted">Laba kotor estimasi</span><b id="todayProfit">Rp0</b></div></div><p class="muted" id="todayCount">0 transaksi</p></div>
+  </div>
+  </div>
+</section>
+<section id="products" class="panel">
+  <div class="card">
+    <h2 id="productFormTitle">Tambah barang</h2>
+    <input id="editId" type="hidden">
+    <div class="grid">
+      <div class="field"><label>Nama barang *</label><input id="pName" placeholder="Contoh: Kopi sachet"></div>
+      <div class="field"><label>Barcode (boleh kosong)</label><input id="pBarcode" placeholder="Scan / ketik barcode"></div>
+      <div class="field"><label>Kategori</label><input id="pCategory" placeholder="Sembako, minuman..."></div>
+      <div class="field"><label>Satuan dasar terkecil *</label><input id="pBase" placeholder="pcs / sachet / bungkus"></div>
+      <div class="field"><label>Stok awal (satuan dasar)</label><input id="pStock" type="number" min="0" value="0" inputmode="decimal"></div>
+      <div class="field"><label>Modal beli per satuan dasar (Rp) *</label><input id="pCost" type="number" min="0" value="0" inputmode="numeric"></div>
+      <div class="field"><label>Stok minimum</label><input id="pMin" type="number" min="0" value="0" inputmode="decimal"></div>
+    </div>
+    <hr class="divider"><h3>Harga jual multi-satuan</h3>
+    <p class="muted">Faktor isi = jumlah satuan dasar dalam satu satuan jual. Contoh: renteng isi 10 sachet berarti faktor 10.</p>
+    <div id="unitEditor"></div>
+    <button class="small" onclick="addUnitEditor()">＋ Tambah satuan jual</button>
+    <div class="actions" style="margin-top:14px"><button class="primary" onclick="saveProduct()">Simpan barang</button><button onclick="resetProductForm()">Batal / barang baru</button></div>
+  </div>
+  <div class="card"><div class="row"><h2 class="grow">Database barang</h2><input id="productSearch" placeholder="Cari nama/barcode" oninput="renderProducts()" style="max-width:230px"></div><div id="productList" class="list"></div></div>
+</section>
+<section id="stock" class="panel">
+  <div class="card">
+    <h2>Barang masuk / pembelian stok</h2>
+    <div class="grid">
+      <div class="field"><label>Barang</label><select id="inProduct"></select></div>
+      <div class="field"><label>Jumlah kemasan dibeli</label><input id="inQty" type="number" min="0.01" step="any" value="1"></div>
+      <div class="field"><label>Satuan beli</label><input id="inUnit" placeholder="dus / renteng / pcs"></div>
+      <div class="field"><label>Isi per kemasan (satuan dasar)</label><input id="inFactor" type="number" min="0.01" step="any" value="1"></div>
+      <div class="field"><label>Harga beli per kemasan (Rp)</label><input id="inPrice" type="number" min="0" value="0"></div>
+      <div class="field"><label>Toko / supplier</label><input id="inSupplier" placeholder="Nama toko"></div>
+    </div>
+    <button class="primary" onclick="addStock()">Catat barang masuk</button>
+    <p class="footerhint">Stok bertambah otomatis. Harga modal pada kartu barang tidak otomatis berubah; perbarui manual jika modal terbaru berbeda.</p>
+  </div>
+  <div class="card"><h2>Daftar stok</h2><div id="stockList" class="list"></div></div>
+</section>
+<section id="reports" class="panel">
+  <div class="card">
+    <h2>Laporan penjualan</h2>
+    <div class="grid">
+      <div class="field"><label>Dari tanggal</label><input id="reportFrom" type="date"></div>
+      <div class="field"><label>Sampai tanggal</label><input id="reportTo" type="date"></div>
+    </div>
+    <button class="primary" onclick="renderReports()">Tampilkan laporan</button>
+    <div class="grid three" style="margin-top:12px">
+      <div class="stat"><span class="muted">Omzet</span><b id="rSales">Rp0</b></div>
+      <div class="stat"><span class="muted">Estimasi HPP</span><b id="rCost">Rp0</b></div>
+      <div class="stat"><span class="muted">Laba kotor</span><b id="rProfit">Rp0</b></div>
+    </div>
+    <p id="rCount" class="muted"></p>
+    <div class="tablewrap" id="salesTable"></div>
+  </div>
+</section>
+<section id="settings" class="panel">
+  <div class="card">
+    <h2>Backup & pengaturan</h2>
+    <div class="notice">Data tersimpan di browser/perangkat ini. Hapus data browser, ganti HP, atau membuka situs dari browser lain dapat membuat data tidak tersedia. Ekspor backup secara rutin.</div>
+    <div class="actions" style="margin-top:12px"><button class="primary" onclick="exportData()">Unduh backup JSON</button><button onclick="document.getElementById('importFile').click()">Pulihkan backup</button><input id="importFile" class="hidden" type="file" accept="application/json" onchange="importData(event)"><button onclick="exportSalesCSV()">Ekspor penjualan CSV</button></div>
+    <hr class="divider">
+    <div class="field"><label>Nama toko pada struk</label><input id="storeName" value="Abbasy Cell & Mart"></div>
+    <div class="field"><label>Alamat / nomor HP (opsional)</label><input id="storeInfo" placeholder="Alamat atau nomor HP"></div>
+    <button class="primary" onclick="saveSettings()">Simpan pengaturan struk</button>
+    <hr class="divider">
+    <h3>Reset data</h3><p class="muted">Hanya gunakan jika benar-benar ingin menghapus seluruh barang, stok, dan riwayat penjualan dari browser ini.</p>
+    <button class="danger" onclick="resetAll()">Hapus semua data aplikasi</button>
+    <hr class="divider">
+    <h3>Batasan saat ini</h3>
+    <ul class="footerhint"><li>Belum ada sinkronisasi cloud atau multi-kasir.</li><li>QRIS dan transfer hanya dicatat, bukan diverifikasi otomatis.</li><li>Cetak tergantung dukungan Android/browser dan printer. Coba cetak halaman uji terlebih dahulu.</li><li>Scan kamera memerlukan browser yang mendukung BarcodeDetector dan halaman HTTPS/localhost.</li></ul>
+  </div>
+</section>
+</main>
+<div id="receipt" class="receipt"></div>
+<script>
+const DBKEY='abbasy_kasir_v1';
+let db={products:[],sales:[],stockMoves:[],settings:{storeName:'Abbasy Cell & Mart',storeInfo:''}};
+let cart=[];
+const $=id=>document.getElementById(id);
+const fmt=n=>'Rp'+Math.round(Number(n)||0).toLocaleString('id-ID');
+const today=()=>new Date().toISOString().slice(0,10);
+function load(){try{const x=JSON.parse(localStorage.getItem(DBKEY)||'null');if(x)db={...db,...x,settings:{...db.settings,...x.settings}}}catch(e){}; $('reportFrom').value=today().slice(0,8)+'01'; $('reportTo').value=today(); $('storeName').value=db.settings.storeName||'Abbasy Cell & Mart'; $('storeInfo').value=db.settings.storeInfo||''; renderAll()}
+function persist(){localStorage.setItem(DBKEY,JSON.stringify(db));renderAll()}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function showTab(id){stopScan();document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===id));if(id==='products')renderProducts();if(id==='stock')renderStock();if(id==='reports')renderReports();window.scrollTo(0,0)}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function addUnitEditor(u={name:'pcs',factor:1,price:0}){const div=document.createElement('div');div.className='grid unitrow';div.style.border='1px solid var(--line)';div.style.borderRadius='10px';div.style.padding='7px';div.style.margin='7px 0';div.innerHTML=`<div class="field"><label>Satuan jual</label><input class="u-name" value="${escapeHtml(u.name)}" placeholder="pcs/renteng/dus"></div><div class="field"><label>Isi (satuan dasar)</label><input class="u-factor" type="number" min="0.01" step="any" value="${Number(u.factor)||1}"></div><div class="field"><label>Harga jual (Rp)</label><input class="u-price" type="number" min="0" value="${Number(u.price)||0}"></div><div style="display:flex;align-items:end;padding-bottom:8px"><button class="small danger" onclick="this.closest('.unitrow').remove()">Hapus</button></div>`;$('unitEditor').appendChild(div)}
+function getUnitEditor(){return [...document.querySelectorAll('.unitrow')].map(el=>({name:el.querySelector('.u-name').value.trim(),factor:Number(el.querySelector('.u-factor').value),price:Number(el.querySelector('.u-price').value)})).filter(u=>u.name&&u.factor>0&&u.price>=0)}
+function resetProductForm(){ $('editId').value='';['pName','pBarcode','pCategory','pBase'].forEach(id=>$(id).value='');$('pStock').value=0;$('pCost').value=0;$('pMin').value=0;$('productFormTitle').textContent='Tambah barang';$('unitEditor').innerHTML='';addUnitEditor({name:'pcs',factor:1,price:0})}
+function saveProduct(){const id=$('editId').value;const name=$('pName').value.trim(),base=$('pBase').value.trim(),cost=Number($('pCost').value),units=getUnitEditor();if(!name||!base||cost<0||!units.length){alert('Isi nama, satuan dasar, modal, dan minimal satu satuan jual yang valid.');return}
+let p=id?db.products.find(x=>x.id===id):null;
+if(!p){p={id:uid(),stock:Number($('pStock').value)||0};db.products.push(p)}
+p.name=name;p.barcode=$('pBarcode').value.trim();p.category=$('pCategory').value.trim();p.base=base;p.cost=cost;p.min=Number($('pMin').value)||0;p.units=units;
+persist();resetProductForm();alert('Barang tersimpan.')}
+function editProduct(id){const p=db.products.find(x=>x.id===id);if(!p)return;showTab('products');$('editId').value=p.id;$('pName').value=p.name;$('pBarcode').value=p.barcode||'';$('pCategory').value=p.category||'';$('pBase').value=p.base;$('pStock').value=p.stock;$('pCost').value=p.cost;$('pMin').value=p.min||0;$('productFormTitle').textContent='Edit barang: '+p.name;$('unitEditor').innerHTML='';(p.units||[]).forEach(addUnitEditor);window.scrollTo(0,0)}
+function renderProducts(){const q=($('productSearch')?.value||'').toLowerCase();const arr=db.products.filter(p=>(p.name+' '+p.barcode+' '+p.category).toLowerCase().includes(q));$('productList').innerHTML=arr.length?arr.map(p=>`<div class="item"><div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">${escapeHtml(p.barcode||'Tanpa barcode')} · Modal ${fmt(p.cost)}/${escapeHtml(p.base)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">Stok ${p.stock} ${escapeHtml(p.base)}</span></div><div class="muted">${(p.units||[]).map(u=>`${escapeHtml(u.name)}: ${fmt(u.price)} (isi ${u.factor})`).join(' · ')}</div><div class="itemactions"><button class="small" onclick="editProduct('${p.id}')">Edit</button><button class="small" onclick="addCart('${p.id}')">＋ Kasir</button><button class="small danger" onclick="deleteProduct('${p.id}')">Hapus</button></div></div>`).join(''):'<p class="muted">Belum ada barang. Tambahkan barang di formulir atas.</p>';refreshProductSelect()}
+function deleteProduct(id){const p=db.products.find(x=>x.id===id);if(!p)return;if(confirm('Hapus '+p.name+'? Riwayat lama tetap ada, tetapi barang ini tidak bisa dipakai untuk transaksi baru.')){db.products=db.products.filter(x=>x.id!==id);persist()}}
+function refreshProductSelect(){if(!$('inProduct'))return;$('inProduct').innerHTML=db.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (stok ${p.stock} ${escapeHtml(p.base)})</option>`).join('');}
+function addStock(){const p=db.products.find(x=>x.id===$('inProduct').value);const qty=Number($('inQty').value),factor=Number($('inFactor').value),price=Number($('inPrice').value);if(!p||qty<=0||factor<=0||price<0){alert('Pilih barang dan isi jumlah, faktor, serta harga dengan benar.');return}const baseQty=qty*factor;p.stock=Number(p.stock||0)+baseQty;db.stockMoves.push({id:uid(),date:today(),productId:p.id,name:p.name,qty,unit:$('inUnit').value.trim()||p.base,factor,baseQty,price,total:qty*price,supplier:$('inSupplier').value.trim()});persist();alert(`Stok ${p.name} bertambah ${baseQty} ${p.base}.`);$('inQty').value=1;$('inFactor').value=1;$('inPrice').value=0;$('inSupplier').value=''}
+function renderStock(){$('stockList').innerHTML=db.products.length?db.products.map(p=>`<div class="item"><div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">Modal ${fmt(p.cost)} per ${escapeHtml(p.base)} · Nilai stok ${fmt(p.stock*p.cost)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">${p.stock<=0?'HABIS':p.stock<=p.min?'BELI LAGI':'AMAN'}</span></div><div>Stok buku: <b>${p.stock} ${escapeHtml(p.base)}</b> · Minimum: ${p.min||0}</div></div>`).join(''):'<p class="muted">Belum ada barang.</p>'}
+function addCart(id,unitName){const p=db.products.find(x=>x.id===id);if(!p)return;let unit=unitName?p.units.find(u=>u.name===unitName):p.units[0];if(!unit){alert('Barang belum punya satuan jual.');return}const key=id+'|'+unit.name;let line=cart.find(x=>x.key===key);if(line)line.qty++;else cart.push({key,productId:id,name:p.name,base:p.base,cost:p.cost,unit:unit.name,factor:Number(unit.factor),price:Number(unit.price),qty:1});renderCart();showTab('sale')}
+function addByBarcode(){const code=$('scanInput').value.trim();if(!code)return;const p=db.products.find(x=>x.barcode===code);$('scanInput').value='';if(!p){alert('Barcode belum terdaftar. Tambahkan barcode di tab Barang.');return}addCart(p.id)}
+$('scanInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addByBarcode()}});
+function renderCart(){if(!cart.length){$('cart').innerHTML='<p class="muted">Belum ada barang.</p>';$('cartTotal').textContent=fmt(0);$('cartCount').textContent='0 jenis barang';$('change').textContent=fmt(0);return}
+$('cart').innerHTML=cart.map((x,i)=>`<div class="cartline"><div><b>${escapeHtml(x.name)}</b><div class="muted">${escapeHtml(x.unit)} × ${x.factor} ${escapeHtml(x.base)} · ${fmt(x.price)} / unit jual</div><div class="row" style="margin-top:6px"><button class="small" onclick="changeQty(${i},-1)">−</button><input aria-label="Jumlah" type="number" min="0.01" step="any" value="${x.qty}" onchange="setQty(${i},this.value)"><button class="small" onclick="changeQty(${i},1)">＋</button></div></div><div style="text-align:right"><b>${fmt(x.qty*x.price)}</b><div><button class="small danger" style="margin-top:8px" onclick="removeCart(${i})">Hapus</button></div></div></div>`).join('');
+const total=cart.reduce((s,x)=>s+x.qty*x.price,0);$('cartTotal').textContent=fmt(total);$('cartCount').textContent=cart.reduce((s,x)=>s+x.qty,0)+' unit jual';calcChange()}
+function changeQty(i,d){if(!cart[i])return;cart[i].qty=Math.max(0,Number(cart[i].qty)+d);if(cart[i].qty===0)cart.splice(i,1);renderCart()}
+function setQty(i,v){if(!cart[i])return;const n=Number(v);if(n<=0)cart.splice(i,1);else cart[i].qty=n;renderCart()}
+function removeCart(i){cart.splice(i,1);renderCart()}
+function clearCart(){if(cart.length&&confirm('Kosongkan keranjang?')){cart=[];renderCart()}}
+$('payment').addEventListener('change',()=>{$('cashField').classList.toggle('hidden',$('payment').value!=='Tunai');calcChange()});
+$('cashReceived').addEventListener('input',calcChange);
+function calcChange(){const total=cart.reduce((s,x)=>s+x.qty*x.price,0),cash=Number($('cashReceived').value)||0;$('change').textContent=fmt($('payment').value==='Tunai'?Math.max(0,cash-total):0)}
+function checkout(){if(!cart.length){alert('Keranjang masih kosong.');return}const total=cart.reduce((s,x)=>s+x.qty*x.price,0),method=$('payment').value,cash=Number($('cashReceived').value)||0;if(method==='Tunai'&&cash<total){alert('Uang diterima belum cukup.');return}
+for(const x of cart){const p=db.products.find(p=>p.id===x.productId);if(!p){alert('Ada barang yang sudah tidak ada.');return}if(p.stock<x.qty*x.factor){if(!confirm(`Stok ${p.name} tercatat ${p.stock} ${p.base}, transaksi mengurangi ${x.qty*x.factor}. Lanjutkan?`))return}}
+const sale={id:uid(),date:new Date().toISOString(),items:cart.map(x=>({...x,lineTotal:x.qty*x.price,costTotal:x.qty*x.factor*x.cost})),total,cost:cart.reduce((s,x)=>s+x.qty*x.factor*x.cost,0),profit:total-cart.reduce((s,x)=>s+x.qty*x.factor*x.cost,0),payment:method,cashReceived:method==='Tunai'?cash:total,change:method==='Tunai'?cash-total:0};
+sale.items.forEach(x=>{const p=db.products.find(p=>p.id===x.productId);p.stock-=x.qty*x.factor});db.sales.push(sale);persist();printReceipt(sale);cart=[];$('cashReceived').value='';renderCart();alert('Transaksi tersimpan. Pilih printer Bluetooth pada dialog cetak jika tersedia.')}
+function printReceipt(s){const dt=new Date(s.date).toLocaleString('id-ID');$('receipt').innerHTML=`<h2>${escapeHtml(db.settings.storeName||'Abbasy Cell & Mart')}</h2><div class="center">${escapeHtml(db.settings.storeInfo||'')}</div><hr><div>${dt}</div><div>No: ${escapeHtml(s.id.slice(-8).toUpperCase())}</div><hr>${s.items.map(x=>`<div>${escapeHtml(x.name)} (${escapeHtml(x.unit)} x ${x.qty})</div><div class="line"><span>${x.qty} x ${fmt(x.price)}</span><span>${fmt(x.lineTotal)}</span></div>`).join('')}<hr><div class="line"><b>TOTAL</b><b>${fmt(s.total)}</b></div><div class="line"><span>Bayar (${escapeHtml(s.payment)})</span><span>${fmt(s.cashReceived)}</span></div>${s.payment==='Tunai'?`<div class="line"><span>Kembalian</span><span>${fmt(s.change)}</span></div>`:''}<hr><div class="center">Terima kasih telah berbelanja!</div><div class="center">Simpan struk ini sebagai bukti transaksi</div>`;window.print()}
+function daySales(){const d=today(),arr=db.sales.filter(s=>s.date.slice(0,10)===d);return {sales:arr.reduce((a,s)=>a+s.total,0),profit:arr.reduce((a,s)=>a+s.profit,0),count:arr.length}}
+function renderToday(){const x=daySales();$('todaySales').textContent=fmt(x.sales);$('todayProfit').textContent=fmt(x.profit);$('todayCount').textContent=x.count+' transaksi hari ini'}
+function renderReports(){const from=$('reportFrom').value||today(),to=$('reportTo').value||today();const arr=db.sales.filter(s=>s.date.slice(0,10)>=from&&s.date.slice(0,10)<=to).sort((a,b)=>b.date.localeCompare(a.date));const sales=arr.reduce((a,s)=>a+s.total,0),cost=arr.reduce((a,s)=>a+s.cost,0);$('rSales').textContent=fmt(sales);$('rCost').textContent=fmt(cost);$('rProfit').textContent=fmt(sales-cost);$('rCount').textContent=`${arr.length} transaksi · ${from} sampai ${to}`;$('salesTable').innerHTML=arr.length?`<table><thead><tr><th>Tanggal</th><th>No.</th><th>Item</th><th>Pembayaran</th><th>Omzet</th><th>Laba kotor*</th><th></th></tr></thead><tbody>${arr.map(s=>`<tr><td>${new Date(s.date).toLocaleString('id-ID')}</td><td>${escapeHtml(s.id.slice(-6))}</td><td>${s.items.map(x=>escapeHtml(x.name)+' × '+x.qty+' '+escapeHtml(x.unit)).join('<br>')}</td><td>${escapeHtml(s.payment)}</td><td>${fmt(s.total)}</td><td>${fmt(s.profit)}</td><td><button class="small" onclick="reprint('${s.id}')">Struk</button></td></tr>`).join('')}</tbody></table><p class="footerhint">*Estimasi laba kotor = omzet dikurangi modal tersimpan per satuan dasar. Belum termasuk listrik, biaya operasional, barang rusak, dan perubahan modal.</p>`:'<p class="muted">Belum ada transaksi pada periode ini.</p>'}
+function reprint(id){const s=db.sales.find(x=>x.id===id);if(s)printReceipt(s)}
+function renderAll(){renderProducts();renderCart();renderStock();renderToday();if($('reports'))renderReports()}
+function exportData(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});downloadBlob(blob,'abbasy-backup-'+today()+'.json')}
+function exportSalesCSV(){const rows=[['Tanggal','ID','Barang','Satuan','Jumlah','Harga','Total','Modal estimasi','Laba kotor','Pembayaran']];db.sales.forEach(s=>s.items.forEach(x=>rows.push([s.date,s.id,x.name,x.unit,x.qty,x.price,x.lineTotal,x.costTotal,x.lineTotal-x.costTotal,s.payment])));const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');downloadBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'abbasy-penjualan-'+today()+'.csv')}
+function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+function importData(e){const f=e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const x=JSON.parse(reader.result);if(!x.products||!x.sales)throw new Error();if(confirm('Pulihkan backup? Data yang ada di browser ini akan diganti.')){db=x;persist();alert('Backup berhasil dipulihkan.')}}catch(err){alert('File backup tidak valid.')}e.target.value=''};reader.readAsText(f)}
+function saveSettings(){db.settings.storeName=$('storeName').value.trim()||'Abbasy Cell & Mart';db.settings.storeInfo=$('storeInfo').value.trim();persist();alert('Pengaturan struk tersimpan.')}
+function resetAll(){if(confirm('Yakin hapus semua data barang, stok, dan penjualan?')){if(prompt('Ketik HAPUS untuk konfirmasi')==='HAPUS'){localStorage.removeItem(DBKEY);db={products:[],sales:[],stockMoves:[],settings:{storeName:'Abbasy Cell & Mart',storeInfo:''}};cart=[];persist();resetProductForm();alert('Data aplikasi di browser ini telah dihapus.')}}}
+let stream=null,scanTimer=null;
+async function startScan(){if(!('BarcodeDetector'in window)){alert('Browser ini belum mendukung scan kamera bawaan. Gunakan scanner Bluetooth yang mengetik barcode ke kolom kasir, atau masukkan barcode manual.');return}try{const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code','itf']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});$('scanner').classList.remove('hidden');$('video').srcObject=stream;await $('video').play();const scan=async()=>{if(!stream)return;try{const codes=await detector.detect($('video'));if(codes.length){$('scanInput').value=codes[0].rawValue;stopScan();addByBarcode();return}}catch(e){}scanTimer=setTimeout(scan,250)};scan()}catch(e){alert('Kamera tidak bisa dibuka. Pastikan izin kamera diberikan dan situs dibuka lewat HTTPS.');stopScan()}}
+function stopScan(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('scanner').classList.add('hidden');if($('video'))$('video').srcObject=null}
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+load();resetProductForm();
+</script>
+</body></html>

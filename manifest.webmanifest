@@ -1,0 +1,9 @@
+{
+  "name": "Abbasy Cell & Mart Kasir",
+  "short_name": "Abbasy Kasir",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f6f8",
+  "theme_color": "#b90016",
+  "description": "Kasir sederhana, stok, scan barcode, dan struk untuk Abbasy Cell & Mart"
+}
