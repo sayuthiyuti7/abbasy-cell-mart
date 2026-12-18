@@ -174,7 +174,8 @@ async function logout(){
 async function startApp(user){
   currentUser=user;
   const {data:membership,error}=await sb.from('store_members').select('role').eq('store_id',STORE_ID).eq('user_id',user.id).maybeSingle();
-  if(error||!membership){await sb.auth.signOut();showMessage('Akun ini belum terdaftar sebagai anggota toko Abbasy. Hubungi owner.');return}
+if(error){showMessage('Gagal membaca anggota toko: '+error.message);return}
+if(!membership){await sb.auth.signOut();showMessage('Data anggota toko tidak ditemukan.');return}
   currentRole=membership.role;
   $('loginScreen').style.display='none';
   $('sessionInfo').innerHTML=escapeHtml(user.email)+' · '+escapeHtml(currentRole)+' <button class="small" onclick="logout()" style="margin-left:8px;background:#ffffff30;color:white">Keluar</button>';
