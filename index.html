@@ -75,7 +75,18 @@
     <input id="editId" type="hidden">
     <div class="grid">
       <div class="field"><label>Nama barang *</label><input id="pName" placeholder="Contoh: Kopi sachet"></div>
-      <div class="field"><label>Barcode (boleh kosong)</label><input id="pBarcode" placeholder="Scan / ketik barcode"></div>
+      <div class="field">
+        <label>Barcode (boleh kosong)</label>
+        <div class="row">
+          <input id="pBarcode" placeholder="Scan / ketik barcode">
+          <button type="button" class="primary" onclick="startProductScan()">📷</button>
+        </div>
+        <div id="productScanner" class="scanbox hidden" style="margin-top:8px">
+          <video id="productVideo" playsinline></video>
+          <div style="padding:8px;color:#fff;font-size:12px">Arahkan kamera ke barcode barang. Pemindaian akan mengisi kolom barcode otomatis.</div>
+          <button type="button" onclick="stopProductScan()" style="margin:8px">Tutup kamera</button>
+        </div>
+      </div>
       <div class="field"><label>Kategori</label><input id="pCategory" placeholder="Sembako, minuman..."></div>
       <div class="field"><label>Satuan dasar terkecil *</label><input id="pBase" placeholder="pcs / sachet / bungkus"></div>
       <div class="field"><label>Stok awal (satuan dasar)</label><input id="pStock" type="number" min="0" value="0" inputmode="decimal"></div>
@@ -174,8 +185,7 @@ async function logout(){
 async function startApp(user){
   currentUser=user;
   const {data:membership,error}=await sb.from('store_members').select('role').eq('store_id',STORE_ID).eq('user_id',user.id).maybeSingle();
-if(error){showMessage('Gagal membaca anggota toko: '+error.message);return}
-if(!membership){await sb.auth.signOut();showMessage('Data anggota toko tidak ditemukan.');return}
+  if(error||!membership){await sb.auth.signOut();showMessage('Akun ini belum terdaftar sebagai anggota toko Abbasy. Hubungi owner.');return}
   currentRole=membership.role;
   $('loginScreen').style.display='none';
   $('sessionInfo').innerHTML=escapeHtml(user.email)+' · '+escapeHtml(currentRole)+' <button class="small" onclick="logout()" style="margin-left:8px;background:#ffffff30;color:white">Keluar</button>';
@@ -266,8 +276,37 @@ function importData(){alert('Pemulihan backup lokal belum tersedia pada versi on
 function saveSettings(){alert('Pengaturan struk tersimpan pada sesi ini.')}
 function resetAll(){alert('Reset data cloud dinonaktifkan demi keamanan.')}
 let scannerStream=null;
-async function startScan(){if(!('BarcodeDetector'in window)){alert('Browser belum mendukung scan kamera. Gunakan scanner Bluetooth atau masukkan barcode manual.');return}try{const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code','itf']});scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});$('scanner').classList.remove('hidden');$('video').srcObject=scannerStream;await $('video').play();const scan=async()=>{if(!scannerStream)return;try{const codes=await detector.detect($('video'));if(codes.length){$('scanInput').value=codes[0].rawValue;stopScan();addByBarcode();return}}catch(e){}scanTimer=setTimeout(scan,250)};scan()}catch(e){alert('Kamera tidak bisa dibuka. Pastikan izin kamera diberikan.');stopScan()}}
-function stopScan(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}$('scanner').classList.add('hidden');if($('video'))$('video').srcObject=null}
+async function openBarcodeCamera(videoEl,onDetected,containerEl){
+  if(!('BarcodeDetector' in window)){alert('Browser ini belum mendukung pemindai barcode kamera. Coba Chrome terbaru atau gunakan scanner Bluetooth.');return}
+  if(!navigator.mediaDevices?.getUserMedia){alert('Akses kamera tidak tersedia. Pastikan halaman dibuka melalui HTTPS dan izin kamera diaktifkan.');return}
+  try{
+    const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code','itf']});
+    scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    containerEl.classList.remove('hidden');
+    videoEl.srcObject=scannerStream;
+    await videoEl.play();
+    const scan=async()=>{
+      if(!scannerStream)return;
+      try{
+        const codes=await detector.detect(videoEl);
+        if(codes.length && codes[0].rawValue){const value=codes[0].rawValue;stopScan();onDetected(value);return}
+      }catch(e){}
+      scanTimer=setTimeout(scan,250);
+    };
+    scan();
+  }catch(e){alert('Kamera tidak bisa dibuka. Izinkan akses kamera untuk Chrome, lalu coba lagi.');stopScan()}
+}
+async function startScan(){await openBarcodeCamera($('video'),value=>{$('scanInput').value=value;addByBarcode()},$('scanner'))}
+async function startProductScan(){await openBarcodeCamera($('productVideo'),value=>{$('pBarcode').value=value;$('pBarcode').focus();alert('Barcode berhasil terbaca: '+value)},$('productScanner'))}
+function stopProductScan(){stopScan()}
+function stopScan(){
+  if(scanTimer)clearTimeout(scanTimer);scanTimer=null;
+  if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}
+  if($('scanner'))$('scanner').classList.add('hidden');
+  if($('productScanner'))$('productScanner').classList.add('hidden');
+  if($('video'))$('video').srcObject=null;
+  if($('productVideo'))$('productVideo').srcObject=null;
+}
 async function boot(){
  $('reportFrom').value=today().slice(0,8)+'01';$('reportTo').value=today();$('storeName').value='Abbasy Cell & Mart';$('storeInfo').value='';
  resetProductForm();renderCart();
