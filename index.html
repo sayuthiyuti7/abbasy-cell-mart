@@ -76,7 +76,7 @@
     <input id="editId" type="hidden">
     <div class="grid">
       <div class="field"><label>Nama barang *</label><input id="pName" placeholder="Contoh: Kopi sachet"></div>
-      <div class="field"><label>Barcode (boleh kosong)</label><input id="pBarcode" placeholder="Scan / ketik barcode"></div>
+      <div class="field"><label>Barcode (boleh kosong)</label><input id="pBarcode" placeholder="Scan / ketik barcode" inputmode="numeric" autocomplete="off"><button type="button" class="small" style="margin-top:6px" onclick="startProductBarcodeScan()">📷 Scan barcode dengan kamera</button><div id="pBarcodeScanner" class="scanbox hidden" style="margin-top:8px"><video id="pBarcodeVideo" playsinline></video><div style="padding:8px;color:#fff;font-size:12px">Arahkan kamera ke barcode produk. Pemindaian akan berhenti otomatis setelah kode terbaca.</div><button type="button" class="small danger" style="margin:8px" onclick="stopProductBarcodeScan()">Tutup kamera</button></div></div>
       <div class="field"><label>Kategori</label><input id="pCategory" placeholder="Sembako, minuman..."></div>
       <div class="field"><label>Satuan dasar terkecil *</label><input id="pBase" placeholder="pcs / sachet / bungkus"></div>
       <div class="field"><label>Stok awal (satuan dasar)</label><input id="pStock" type="number" min="0" value="0" inputmode="decimal"></div>
@@ -278,10 +278,10 @@ async function loadCloud(){
   db.stockMoves=moves.data;
   renderAll();
 }
-function showTab(id){stopScan();document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===id));if(id==='products')renderProducts();if(id==='stock')renderStock();if(id==='purchases')renderPurchases();if(id==='reports')renderReports();window.scrollTo(0,0)}
+function showTab(id){stopScan();stopProductBarcodeScan();document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===id));if(id==='products')renderProducts();if(id==='stock')renderStock();if(id==='purchases')renderPurchases();if(id==='reports')renderReports();window.scrollTo(0,0)}
 function addUnitEditor(u={name:'pcs',factor:1,price:0}){const div=document.createElement('div');div.className='grid unitrow';div.style.border='1px solid var(--line)';div.style.borderRadius='10px';div.style.padding='7px';div.style.margin='7px 0';div.innerHTML=`<div class="field"><label>Satuan jual</label><input class="u-name" value="${escapeHtml(u.name)}" placeholder="pcs/renteng/dus"></div><div class="field"><label>Isi (satuan dasar)</label><input class="u-factor" type="number" min="0.01" step="any" value="${Number(u.factor)||1}"></div><div class="field"><label>Harga jual (Rp)</label><input class="u-price" type="number" min="0" value="${Number(u.price)||0}"></div><div style="display:flex;align-items:end;padding-bottom:8px"><button class="small danger" onclick="this.closest('.unitrow').remove()">Hapus</button></div>`;$('unitEditor').appendChild(div)}
 function getUnitEditor(){return [...document.querySelectorAll('.unitrow')].map(el=>({name:el.querySelector('.u-name').value.trim(),factor:Number(el.querySelector('.u-factor').value),price:Number(el.querySelector('.u-price').value)})).filter(u=>u.name&&u.factor>0&&u.price>=0)}
-function resetProductForm(){$('editId').value='';['pName','pBarcode','pCategory','pBase'].forEach(id=>$(id).value='');$('pStock').value=0;$('pCost').value=0;$('pMin').value=0;$('productFormTitle').textContent='Tambah barang';$('unitEditor').innerHTML='';clearProductPhoto();addUnitEditor({name:'pcs',factor:1,price:0})}
+function resetProductForm(){stopProductBarcodeScan();$('editId').value='';['pName','pBarcode','pCategory','pBase'].forEach(id=>$(id).value='');$('pStock').value=0;$('pCost').value=0;$('pMin').value=0;$('productFormTitle').textContent='Tambah barang';$('unitEditor').innerHTML='';clearProductPhoto();addUnitEditor({name:'pcs',factor:1,price:0})}
 let currentProductImagePath='';
 function clearProductPhoto(){currentProductImagePath='';if($('pPhoto'))$('pPhoto').value='';if($('pPhotoPreview')){$('pPhotoPreview').removeAttribute('src');$('pPhotoPreview').style.display='none'}}
 $('pPhoto').addEventListener('change',()=>{const f=$('pPhoto').files?.[0];if(!f)return;if(!f.type.startsWith('image/')){alert('Pilih file gambar.');clearProductPhoto();return}const url=URL.createObjectURL(f);$('pPhotoPreview').src=url;$('pPhotoPreview').style.display='block'});
@@ -401,6 +401,40 @@ function importData(){alert('Pemulihan backup lokal belum tersedia pada versi on
 function saveSettings(){alert('Pengaturan struk tersimpan pada sesi ini.')}
 function resetAll(){alert('Reset data cloud dinonaktifkan demi keamanan.')}
 let scannerStream=null;
+let productBarcodeStream=null, productBarcodeTimer=null;
+async function startProductBarcodeScan(){
+  if(!('BarcodeDetector' in window)){alert('Browser ini belum mendukung pemindaian barcode kamera. Coba Chrome terbaru atau gunakan scanner Bluetooth / ketik barcode.');return}
+  if(!navigator.mediaDevices?.getUserMedia){alert('Akses kamera tidak tersedia. Pastikan aplikasi dibuka melalui HTTPS dan izin kamera diaktifkan.');return}
+  try{
+    stopProductBarcodeScan();
+    const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf']});
+    productBarcodeStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    $('pBarcodeScanner').classList.remove('hidden');
+    $('pBarcodeVideo').srcObject=productBarcodeStream;
+    await $('pBarcodeVideo').play();
+    const scan=async()=>{
+      if(!productBarcodeStream)return;
+      try{
+        const codes=await detector.detect($('pBarcodeVideo'));
+        if(codes.length){
+          $('pBarcode').value=codes[0].rawValue;
+          stopProductBarcodeScan();
+          $('pBarcode').focus();
+          return;
+        }
+      }catch(e){}
+      productBarcodeTimer=setTimeout(scan,250);
+    };
+    scan();
+  }catch(e){stopProductBarcodeScan();alert('Kamera tidak bisa dibuka. Izinkan akses kamera untuk Chrome, lalu coba lagi.');}
+}
+function stopProductBarcodeScan(){
+  if(productBarcodeTimer)clearTimeout(productBarcodeTimer);
+  productBarcodeTimer=null;
+  if(productBarcodeStream){productBarcodeStream.getTracks().forEach(t=>t.stop());productBarcodeStream=null;}
+  if($('pBarcodeScanner'))$('pBarcodeScanner').classList.add('hidden');
+  if($('pBarcodeVideo'))$('pBarcodeVideo').srcObject=null;
+}
 async function startScan(){if(!('BarcodeDetector'in window)){alert('Browser belum mendukung scan kamera. Gunakan scanner Bluetooth atau masukkan barcode manual.');return}try{const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code','itf']});scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});$('scanner').classList.remove('hidden');$('video').srcObject=scannerStream;await $('video').play();const scan=async()=>{if(!scannerStream)return;try{const codes=await detector.detect($('video'));if(codes.length){$('scanInput').value=codes[0].rawValue;stopScan();addByBarcode();return}}catch(e){}scanTimer=setTimeout(scan,250)};scan()}catch(e){alert('Kamera tidak bisa dibuka. Pastikan izin kamera diberikan.');stopScan()}}
 function stopScan(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}$('scanner').classList.add('hidden');if($('video'))$('video').srcObject=null}
 async function boot(){
