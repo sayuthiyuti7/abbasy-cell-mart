@@ -102,19 +102,12 @@
 </section>
 <section id="stock" class="panel">
   <div class="card">
-    <h2>Barang masuk / pembelian stok</h2>
-    <div class="grid">
-      <div class="field"><label>Barang</label><select id="inProduct"></select></div>
-      <div class="field"><label>Jumlah kemasan dibeli</label><input id="inQty" type="number" min="0.01" step="any" value="1"></div>
-      <div class="field"><label>Satuan beli</label><input id="inUnit" placeholder="dus / renteng / pcs"></div>
-      <div class="field"><label>Isi per kemasan (satuan dasar)</label><input id="inFactor" type="number" min="0.01" step="any" value="1"></div>
-      <div class="field"><label>Harga beli per kemasan (Rp)</label><input id="inPrice" type="number" min="0" value="0"></div>
-      <div class="field"><label>Toko / supplier</label><input id="inSupplier" placeholder="Nama toko"></div>
-    </div>
-    <button class="primary" onclick="addStock()">Catat barang masuk</button>
-    <p class="footerhint">Stok bertambah otomatis. Harga modal pada kartu barang tidak otomatis berubah; perbarui manual jika modal terbaru berbeda.</p>
+    <h2>Kontrol & koreksi stok</h2>
+    <p class="notice">Gunakan menu ini untuk mencocokkan stok aplikasi dengan jumlah fisik di rak/gudang. Pembelian barang dari supplier wajib dicatat melalui menu Pembelian agar riwayat belanja dan modal ikut diperbarui.</p>
+    <p class="muted">Masukkan jumlah yang benar-benar dihitung. Sistem akan mencatat selisih dan alasan koreksi.</p>
   </div>
-  <div class="card"><h2>Daftar stok</h2><div id="stockList" class="list"></div></div>
+  <div class="card"><h2>Daftar stok & penyesuaian</h2><div id="stockList" class="list"></div></div>
+  <div class="card"><h2>Riwayat pergerakan stok terbaru</h2><div id="stockHistory" class="list"></div></div>
 </section>
 
 <section id="purchases" class="panel">
@@ -305,9 +298,30 @@ async function saveProduct(){
 function editProduct(id){const p=db.products.find(x=>x.id===id);if(!p)return;showTab('products');currentProductImagePath=p.imagePath||'';if(currentProductImagePath){$('pPhotoPreview').src=currentProductImagePath;$('pPhotoPreview').style.display='block'}else clearProductPhoto();$('editId').value=p.id;$('pName').value=p.name;$('pBarcode').value=p.barcode||'';$('pCategory').value=p.category||'';$('pBase').value=p.base;$('pStock').value=p.stock;$('pCost').value=p.cost;$('pMin').value=p.min||0;$('productFormTitle').textContent='Edit barang: '+p.name;$('unitEditor').innerHTML='';(p.units||[]).forEach(addUnitEditor);window.scrollTo(0,0)}
 function renderProducts(){const q=($('productSearch')?.value||'').toLowerCase();const arr=db.products.filter(p=>(p.name+' '+p.barcode+' '+p.category).toLowerCase().includes(q));$('productList').innerHTML=arr.length?arr.map(p=>`<div class="item"><div class="row" style="align-items:flex-start">${p.imagePath?`<img class="product-photo" src="${escapeHtml(p.imagePath)}" alt="${escapeHtml(p.name)}" loading="lazy">`:''}<div class="grow"><div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">${escapeHtml(p.barcode||'Tanpa barcode')} · Modal ${fmt(p.cost)}/${escapeHtml(p.base)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">Stok ${p.stock} ${escapeHtml(p.base)}</span></div><div class="muted">${(p.units||[]).map(u=>`${escapeHtml(u.name)}: ${fmt(u.price)} (isi ${u.factor})`).join(' · ')}</div></div></div><div class="itemactions"><button class="small" onclick="editProduct('${p.id}')">Edit</button><button class="small" onclick="addCart('${p.id}')">＋ Kasir</button><button class="small danger" onclick="deleteProduct('${p.id}')">Hapus</button></div></div>`).join(''):'<p class="muted">Belum ada barang.</p>';refreshProductSelect()}
 async function deleteProduct(id){const p=db.products.find(x=>x.id===id);if(!p||!confirm('Hapus '+p.name+'?'))return;try{const u=await sb.from('product_units').delete().eq('product_id',id);if(u.error)throw u.error;const r=await sb.from('products').delete().eq('id',id);if(r.error)throw r.error;await loadCloud()}catch(e){alert('Tidak bisa menghapus barang: '+e.message)}}
-function refreshProductSelect(){if(!$('inProduct'))return;$('inProduct').innerHTML=db.products.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (stok ${p.stock} ${escapeHtml(p.base)})</option>`).join('')}
-async function addStock(){const p=db.products.find(x=>x.id===$('inProduct').value),qty=Number($('inQty').value),factor=Number($('inFactor').value),price=Number($('inPrice').value);if(!p||qty<=0||factor<=0||price<0){alert('Isi jumlah, faktor, dan harga dengan benar.');return}const baseQty=qty*factor;try{const upd=await sb.from('products').update({stock:p.stock+baseQty}).eq('id',p.id);if(upd.error)throw upd.error;const mv=await sb.from('stock_movements').insert({store_id:STORE_ID,product_id:p.id,user_id:currentUser.id,movement_type:'purchase',quantity:baseQty,note:`Pembelian ${qty} ${$('inUnit').value||p.base}; supplier ${$('inSupplier').value||'-'}; total Rp${qty*price}`});if(mv.error)throw mv.error;await loadCloud();alert('Stok berhasil ditambahkan.')}catch(e){alert('Gagal mencatat stok: '+e.message)}}
-function renderStock(){$('stockList').innerHTML=db.products.length?db.products.map(p=>`<div class="item"><div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">Modal ${fmt(p.cost)} per ${escapeHtml(p.base)} · Nilai stok ${fmt(p.stock*p.cost)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">${p.stock<=0?'HABIS':p.stock<=p.min?'BELI LAGI':'AMAN'}</span></div><div>Stok buku: <b>${p.stock} ${escapeHtml(p.base)}</b> · Minimum: ${p.min||0}</div></div>`).join(''):'<p class="muted">Belum ada barang.</p>'}
+async function adjustStock(id){
+  const p=db.products.find(x=>x.id===id);if(!p)return;
+  const input=$('stockActual-'+id),reasonEl=$('stockReason-'+id),actual=Number(input?.value),reason=(reasonEl?.value||'').trim();
+  if(!Number.isFinite(actual)||actual<0){alert('Masukkan jumlah stok fisik yang benar (minimal 0).');return}
+  if(!reason){alert('Isi alasan koreksi stok, misalnya hasil hitung fisik atau barang rusak.');return}
+  const delta=actual-p.stock;
+  if(delta===0){alert('Stok fisik sama dengan stok aplikasi. Tidak ada koreksi.');return}
+  if(!confirm(`Koreksi ${p.name} dari ${p.stock} menjadi ${actual} ${p.base}? Selisih ${delta>0?'+':''}${delta}.`))return;
+  try{
+    const {error}=await sb.rpc('adjust_stock',{p_store_id:STORE_ID,p_product_id:p.id,p_actual_stock:actual,p_reason:reason});
+    if(error)throw error;
+    await loadCloud();alert('Koreksi stok berhasil disimpan dan masuk riwayat.');
+  }catch(e){alert('Koreksi stok gagal: '+e.message+'\nPastikan SQL fungsi adjust_stock sudah dijalankan di Supabase.');}
+}
+function renderStock(){
+  $('stockList').innerHTML=db.products.length?db.products.map(p=>`<div class="item">
+    <div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">Modal ${fmt(p.cost)} per ${escapeHtml(p.base)} · Nilai stok ${fmt(p.stock*p.cost)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">${p.stock<=0?'HABIS':p.stock<=p.min?'BELI LAGI':'AMAN'}</span></div>
+    <div style="margin:7px 0">Stok aplikasi: <b>${p.stock} ${escapeHtml(p.base)}</b> · Minimum: ${p.min||0}</div>
+    <div class="grid"><div class="field"><label>Jumlah fisik saat dihitung (${escapeHtml(p.base)})</label><input id="stockActual-${p.id}" type="number" min="0" step="any" value="${p.stock}" inputmode="decimal"></div><div class="field"><label>Alasan koreksi *</label><input id="stockReason-${p.id}" placeholder="Contoh: hasil hitung fisik"></div></div>
+    <button class="small primary" onclick="adjustStock('${p.id}')">Simpan koreksi stok</button>
+  </div>`).join(''):'<p class="muted">Belum ada barang.</p>';
+  const moves=db.stockMoves||[];
+  $('stockHistory').innerHTML=moves.length?moves.slice(0,30).map(m=>{const p=db.products.find(x=>x.id===m.product_id);return `<div class="item"><div class="itemtop"><b>${escapeHtml(p?.name||'Barang dihapus')}</b><span class="pill">${escapeHtml(m.movement_type||'pergerakan')}</span></div><div class="muted">${new Date(m.created_at).toLocaleString('id-ID')} · ${Number(m.quantity)||0} ${escapeHtml(p?.base||'unit')}</div><div class="muted">${escapeHtml(m.note||'-')}</div></div>`}).join(''):'<p class="muted">Belum ada riwayat pergerakan stok.</p>';
+}
 function addCart(id,unitName){const p=db.products.find(x=>x.id===id);if(!p)return;let unit=unitName?p.units.find(u=>u.name===unitName):p.units[0];if(!unit){alert('Barang belum punya satuan jual.');return}const key=id+'|'+unit.name;let line=cart.find(x=>x.key===key);if(line)line.qty++;else cart.push({key,productId:id,name:p.name,imagePath:p.imagePath||'',base:p.base,cost:p.cost,unit:unit.name,factor:Number(unit.factor),price:Number(unit.price),qty:1});renderCart();showTab('sale')}
 function addByBarcode(){const code=$('scanInput').value.trim();if(!code)return;const p=db.products.find(x=>x.barcode===code);$('scanInput').value='';if(!p){alert('Barcode belum terdaftar.');return}addCart(p.id)}
 $('scanInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addByBarcode()}});
