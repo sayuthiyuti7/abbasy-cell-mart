@@ -66,10 +66,15 @@
     <div class="card">
       <h2>Pembayaran</h2>
       <div class="totalbox"><div class="muted">Total transaksi</div><div id="cartTotal" class="big">Rp0</div><div id="cartCount" class="muted">0 jenis barang</div></div>
-      <div class="field"><label>Metode pembayaran</label><select id="payment"><option>Tunai</option><option>QRIS</option><option>Transfer</option></select></div>
-      <div class="field" id="cashField"><label>Uang diterima (Rp)</label><input id="cashReceived" type="number" min="0" inputmode="numeric" placeholder="Masukkan uang pelanggan"></div>
-      <div class="row"><div class="grow"><div class="muted">Kembalian</div><div id="change" class="money">Rp0</div></div><button class="primary" style="flex:1" onclick="checkout()">Selesaikan & cetak struk</button></div>
-      <p class="footerhint">QRIS/transfer di sini hanya mencatat metode pembayaran. Aplikasi tidak memproses pembayaran atau memverifikasi uang masuk otomatis.</p>
+      <div class="notice">Isi nominal sesuai metode yang digunakan. Pembayaran campuran harus tepat sama dengan total belanja. Untuk tunai saja, lu bisa menerima uang lebih dan sistem menghitung kembalian.</div>
+      <div class="field"><label>Tunai diterima / bagian tunai (Rp)</label><input id="payCash" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+      <div class="muted" style="margin:8px 0 5px">Pilihan cepat uang tunai</div><div id="cashPresets" class="actions"></div><button type="button" class="small" style="margin-top:6px" onclick="setExactCash()">Uang pas</button>
+      <div class="field"><label>Bagian QRIS (Rp)</label><input id="payQris" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+      <div class="field"><label>Referensi QRIS (opsional)</label><input id="refQris" placeholder="No. referensi"></div>
+      <div class="field"><label>Bagian transfer (Rp)</label><input id="payTransfer" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+      <div class="field"><label>Referensi transfer (opsional)</label><input id="refTransfer" placeholder="No. referensi"></div>
+      <div class="row"><div class="grow"><div class="muted">Total dibayar</div><div id="paidTotal" class="money">Rp0</div><div class="muted">Kembalian (tunai saja)</div><div id="change" class="money">Rp0</div></div><button class="primary" style="flex:1" onclick="checkout()">Selesaikan & cetak struk</button></div>
+      <p class="footerhint">QRIS/transfer hanya dicatat oleh aplikasi, bukan diproses atau diverifikasi otomatis. Jika memakai lebih dari satu metode, jumlah alokasi harus sama dengan total belanja.</p>
     </div>
     <div class="card"><h3>Ringkasan hari ini</h3><div class="grid"><div class="stat"><span class="muted">Omzet</span><b id="todaySales">Rp0</b></div><div class="stat"><span class="muted">Laba kotor estimasi</span><b id="todayProfit">Rp0</b></div></div><p class="muted" id="todayCount">0 transaksi</p></div>
   </div>
@@ -277,12 +282,14 @@ async function loadCloud(){
   db.products=pr.data.map(p=>({id:p.id,name:p.name,barcode:p.barcode||'',category:p.category||'',base:p.base_unit,stock:Number(p.stock)||0,cost:Number(p.cost_price)||0,min:Number(p.min_stock)||0,imagePath:p.image_path||'',packageUnit:p.initial_package_unit||'',packageCost:p.initial_package_cost==null?'':Number(p.initial_package_cost),packageFactor:p.initial_units_per_package==null?'':Number(p.initial_units_per_package),sourceShop:p.source_shop||'',productNotes:p.product_notes||'',registeredAt:p.registered_at||p.created_at||null,units:unitMap[p.id]||[]}));
   refreshProductFieldSuggestions();
   const saleIds=sales.data.map(s=>s.id);
-  let itemRows=[];
-  if(saleIds.length){const ir=await sb.from('sale_items').select('*').in('sale_id',saleIds);if(ir.error)throw ir.error;itemRows=ir.data}
+  let itemRows=[],paymentRows=[];
+  if(saleIds.length){const [ir,prm]=await Promise.all([sb.from('sale_items').select('*').in('sale_id',saleIds),sb.from('sale_payments').select('*').in('sale_id',saleIds)]);if(ir.error)throw ir.error;if(prm.error)throw prm.error;itemRows=ir.data;paymentRows=prm.data}
   db.sales=sales.data.map(s=>{
     const items=itemRows.filter(i=>i.sale_id===s.id).map(i=>({productId:i.product_id,name:(db.products.find(p=>p.id===i.product_id)||{}).name||'Barang',unit:i.unit_name,qty:Number(i.quantity),factor:Number(i.factor),price:Number(i.selling_price),lineTotal:Number(i.subtotal),costTotal:Number(i.base_quantity)*Number(i.cost_price)}));
-    const cost=items.reduce((a,x)=>a+x.costTotal,0);
-    return {id:s.id,date:s.created_at,items,total:Number(s.total),cost,profit:Number(s.total)-cost,payment:s.payment_method==='tunai'?'Tunai':s.payment_method==='qris'?'QRIS':'Transfer',cashReceived:Number(s.cash_received),change:Number(s.change_amount)};
+    const payments=paymentRows.filter(x=>x.sale_id===s.id).map(x=>({method:x.payment_method,amount:Number(x.amount),reference:x.reference||''}));
+    const cost=items.reduce((a,x)=>a+x.costTotal,0),label=m=>m==='tunai'?'Tunai':m==='qris'?'QRIS':'Transfer';
+    const payment=s.payment_method==='campuran'?'Campuran ('+payments.map(x=>label(x.method)+' '+fmt(x.amount)).join(' + ')+')':label(s.payment_method);
+    return {id:s.id,date:s.created_at,items,total:Number(s.total),cost,profit:Number(s.total)-cost,payment,payments,cashReceived:Number(s.cash_received),change:Number(s.change_amount)};
   });
   db.stockMoves=moves.data;
   renderAll();
@@ -370,25 +377,25 @@ function changeQty(i,d){if(!cart[i])return;cart[i].qty=Math.max(0,Number(cart[i]
 function setQty(i,v){if(!cart[i])return;const n=Number(v);if(n<=0)cart.splice(i,1);else cart[i].qty=n;renderCart()}
 function removeCart(i){cart.splice(i,1);renderCart()}
 function clearCart(){if(cart.length&&confirm('Kosongkan keranjang?')){cart=[];renderCart()}}
-$('payment').addEventListener('change',()=>{$('cashField').classList.toggle('hidden',$('payment').value!=='Tunai');calcChange()});
-$('cashReceived').addEventListener('input',calcChange);
-function calcChange(){const total=cart.reduce((s,x)=>s+x.qty*x.price,0),cash=Number($('cashReceived').value)||0;$('change').textContent=fmt($('payment').value==='Tunai'?Math.max(0,cash-total):0)}
+$('payment').addEventListener('change',()=>{$('cashField').classList.toggle('hidden',$('payment').value!=='Tunai');calcChange();renderCashPresets()});
+
+function setCashAmount(amount){$('cashReceived').value=String(amount);calcChange();}
+function setExactCash(){const total=cart.reduce((s,x)=>s+x.qty*x.price,0);setCashAmount(total)}
+function setExactCash(){const total=cart.reduce((s,x)=>s+x.qty*x.price,0);$('payCash').value=total;calcChange()}
+function setCashAmount(v){$('payCash').value=v;calcChange()}
+function renderCashPresets(){const box=$('cashPresets');if(!box)return;const total=Math.ceil(cart.reduce((s,x)=>s+x.qty*x.price,0));if(!total){box.innerHTML='';return;}const ceilTo=n=>Math.ceil(total/n)*n;const candidates=[ceilTo(10000),ceilTo(20000),ceilTo(50000),ceilTo(100000),ceilTo(200000),ceilTo(500000)];const values=[...new Set(candidates)].filter(v=>v>total);box.innerHTML=values.map(v=>`<button type="button" class="small" onclick="setCashAmount(${v})">${fmt(v)}</button>`).join('')}
+function getPaymentDraft(){const total=cart.reduce((s,x)=>s+x.qty*x.price,0);const values=[{payment_method:'tunai',amount:Number($('payCash').value)||0,reference:null},{payment_method:'qris',amount:Number($('payQris').value)||0,reference:$('refQris').value.trim()||null},{payment_method:'transfer',amount:Number($('payTransfer').value)||0,reference:$('refTransfer').value.trim()||null}].filter(x=>x.amount>0);const paid=values.reduce((s,x)=>s+x.amount,0),cash=values.find(x=>x.payment_method==='tunai')?.amount||0;const change=values.length===1&&values[0].payment_method==='tunai'?Math.max(0,cash-total):0;return {total,values,paid,cash,change}}
+function calcChange(){const p=getPaymentDraft();if($('paidTotal'))$('paidTotal').textContent=fmt(p.paid);$('change').textContent=fmt(p.change);renderCashPresets()}
+['payCash','payQris','payTransfer'].forEach(id=>$(id)?.addEventListener('input',calcChange));
 async function checkout(){
  if(!cart.length){alert('Keranjang kosong.');return}
- const total=cart.reduce((s,x)=>s+x.qty*x.price,0),method=$('payment').value.toLowerCase(),cash=Number($('cashReceived').value)||0;
- if(method==='tunai'&&cash<total){alert('Uang diterima belum cukup.');return}
- try{
-  const payload=cart.map(x=>({product_id:x.productId,unit_name:x.unit,quantity:x.qty}));
-  const {data,error}=await sb.rpc('checkout_sale',{p_store_id:STORE_ID,p_payment_method:method,p_cash_received:method==='tunai'?cash:total,p_items:payload});
-  if(error)throw error;
-  await loadCloud();
-  const sale=db.sales.find(s=>s.id===data.sale_id);
-  cart=[];$('cashReceived').value='';renderCart();
-  if(sale)printReceipt(sale);
-  alert('Transaksi berhasil tersimpan online. Kembalian: '+fmt(data.change));
- }catch(e){alert('Transaksi gagal: '+e.message)}
+ const p=getPaymentDraft();if(!p.values.length){alert('Isi nominal pembayaran terlebih dahulu.');return}
+ if(p.values.length===1&&p.values[0].payment_method==='tunai'&&p.paid<p.total){alert('Uang tunai belum cukup.');return}
+ if(p.values.length===1&&p.values[0].payment_method!=='tunai'&&p.paid!==p.total){alert('Nominal QRIS/transfer harus sama dengan total belanja.');return}
+ if(p.values.length>1&&p.paid!==p.total){alert('Pembayaran campuran harus tepat sama dengan total belanja.');return}
+ try{const payload=cart.map(x=>({product_id:x.productId,unit_name:x.unit,quantity:x.qty}));const {data,error}=await sb.rpc('checkout_sale_v2',{p_store_id:STORE_ID,p_items:payload,p_payments:p.values});if(error)throw error;if(!data||data.success!==true||!data.sale_id)throw new Error('Respons transaksi dari server tidak lengkap.');await loadCloud();const sale=db.sales.find(s=>s.id===data.sale_id);cart=[];['payCash','payQris','payTransfer','refQris','refTransfer'].forEach(id=>$(id).value='');renderCart();calcChange();if(sale)printReceipt(sale);alert('Transaksi berhasil tersimpan online. Kembalian: '+fmt(data.change))}catch(e){alert('Transaksi gagal: '+(e.message||String(e)))}
 }
-function printReceipt(s){const dt=new Date(s.date).toLocaleString('id-ID');$('receipt').innerHTML=`<h2>${escapeHtml(db.settings.storeName||'Abbasy Cell & Mart')}</h2><div class="center"></div><hr><div>${dt}</div><div>No: ${escapeHtml(s.id.slice(-8).toUpperCase())}</div><hr>${s.items.map(x=>`<div>${escapeHtml(x.name)} (${escapeHtml(x.unit)} x ${x.qty})</div><div class="line"><span>${x.qty} x ${fmt(x.price)}</span><span>${fmt(x.lineTotal)}</span></div>`).join('')}<hr><div class="line"><b>TOTAL</b><b>${fmt(s.total)}</b></div><div class="line"><span>Bayar (${escapeHtml(s.payment)})</span><span>${fmt(s.cashReceived)}</span></div>${s.payment==='Tunai'?`<div class="line"><span>Kembalian</span><span>${fmt(s.change)}</span></div>`:''}<hr><div class="center">Terima kasih telah berbelanja!</div>`;window.print()}
+function printReceipt(s){const dt=new Date(s.date).toLocaleString('id-ID');$('receipt').innerHTML=`<h2>${escapeHtml(db.settings.storeName||'Abbasy Cell & Mart')}</h2><div class="center"></div><hr><div>${dt}</div><div>No: ${escapeHtml(s.id.slice(-8).toUpperCase())}</div><hr>${s.items.map(x=>`<div>${escapeHtml(x.name)} (${escapeHtml(x.unit)} x ${x.qty})</div><div class="line"><span>${x.qty} x ${fmt(x.price)}</span><span>${fmt(x.lineTotal)}</span></div>`).join('')}<hr><div class="line"><b>TOTAL</b><b>${fmt(s.total)}</b></div>${s.payments?.length?s.payments.map(x=>`<div class="line"><span>${escapeHtml(x.method.toUpperCase())}</span><span>${fmt(x.amount)}</span></div>`).join(''):`<div class="line"><span>Bayar (${escapeHtml(s.payment)})</span><span>${fmt(s.cashReceived)}</span></div>`}${s.change>0?`<div class="line"><span>Kembalian</span><span>${fmt(s.change)}</span></div>`:''}<hr><div class="center">Terima kasih telah berbelanja!</div>`;window.print()}
 function daySales(){const d=today(),arr=db.sales.filter(s=>s.date.slice(0,10)===d);return {sales:arr.reduce((a,s)=>a+s.total,0),profit:arr.reduce((a,s)=>a+s.profit,0),count:arr.length}}
 function renderToday(){const x=daySales();$('todaySales').textContent=fmt(x.sales);$('todayProfit').textContent=fmt(x.profit);$('todayCount').textContent=x.count+' transaksi hari ini'}
 function renderReports(){const from=$('reportFrom').value||today(),to=$('reportTo').value||today(),arr=db.sales.filter(s=>s.date.slice(0,10)>=from&&s.date.slice(0,10)<=to).sort((a,b)=>b.date.localeCompare(a.date));const sales=arr.reduce((a,s)=>a+s.total,0),cost=arr.reduce((a,s)=>a+s.cost,0);$('rSales').textContent=fmt(sales);$('rCost').textContent=fmt(cost);$('rProfit').textContent=fmt(sales-cost);$('rCount').textContent=`${arr.length} transaksi · ${from} sampai ${to}`;$('salesTable').innerHTML=arr.length?`<table><thead><tr><th>Tanggal</th><th>No.</th><th>Item</th><th>Pembayaran</th><th>Omzet</th><th>Laba kotor*</th></tr></thead><tbody>${arr.map(s=>`<tr><td>${new Date(s.date).toLocaleString('id-ID')}</td><td>${escapeHtml(s.id.slice(-6))}</td><td>${s.items.map(x=>escapeHtml(x.name)+' × '+x.qty+' '+escapeHtml(x.unit)).join('<br>')}</td><td>${escapeHtml(s.payment)}</td><td>${fmt(s.total)}</td><td>${fmt(s.profit)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Belum ada transaksi.</p>'}
