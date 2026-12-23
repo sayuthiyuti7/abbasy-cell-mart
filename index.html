@@ -116,7 +116,7 @@
     <p class="muted">Faktor isi = jumlah satuan dasar dalam satu satuan jual. Contoh: renteng isi 10 sachet berarti faktor 10.</p>
     <div id="unitEditor"></div>
     <button class="small" onclick="addUnitEditor()">＋ Tambah satuan jual</button>
-    <div class="actions" style="margin-top:14px"><button class="primary" onclick="saveProduct()">Simpan barang</button><button onclick="resetProductForm()">Batal / barang baru</button></div>
+    <div class="actions" style="margin-top:14px"><button class="primary" id="saveProductBtn" onclick="saveProduct()">Simpan barang</button><button onclick="resetProductForm()">Batal / barang baru</button></div>
   </div>
   <div class="card"><div class="row"><h2 class="grow">Database barang</h2><input id="productSearch" placeholder="Cari nama/barcode" oninput="renderProducts()" style="max-width:230px"></div><div id="productList" class="list"></div></div>
 </section>
@@ -320,7 +320,16 @@ function clearProductPhoto(){currentProductImagePath='';if($('pPhoto'))$('pPhoto
 $('pPhoto').addEventListener('change',()=>{const f=$('pPhoto').files?.[0];if(!f)return;if(!f.type.startsWith('image/')){alert('Pilih file gambar.');clearProductPhoto();return}const url=URL.createObjectURL(f);$('pPhotoPreview').src=url;$('pPhotoPreview').style.display='block'});
 async function compressProductImage(file){const img=await createImageBitmap(file);const max=1000,scale=Math.min(1,max/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,canvas.width,canvas.height);img.close?.();return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Gagal memproses foto')), 'image/jpeg',0.78))}
 async function uploadProductPhoto(productId){const file=$('pPhoto').files?.[0];if(!file)return currentProductImagePath||null;const blob=await compressProductImage(file);const path=STORE_ID+'/'+productId+'/'+Date.now()+'.jpg';const {error}=await sb.storage.from('product-images').upload(path,blob,{contentType:'image/jpeg',upsert:true,cacheControl:'3600'});if(error)throw error;const {data}=sb.storage.from('product-images').getPublicUrl(path);return data.publicUrl}
+let isSavingProduct = false;
 async function saveProduct(){
+  // Cegah klik ganda saat proses simpan online masih berjalan.
+  if (isSavingProduct) return;
+  isSavingProduct = true;
+  const saveButton = $('saveProductBtn');
+  if (saveButton) {
+    saveButton.disabled = true;
+    saveButton.textContent = 'Menyimpan...';
+  }
   const id=$('editId').value,name=$('pName').value.trim(),base=$('pBase').value.trim(),cost=Number($('pCost').value),units=getUnitEditor();
   if(!name||!base||cost<0||!units.length){alert('Isi nama, satuan dasar, modal, dan minimal satu satuan jual.');return}
   try{
@@ -334,6 +343,13 @@ async function saveProduct(){
     const ins=await sb.from('product_units').insert(units.map(u=>({product_id:productId,unit_name:u.name,factor:u.factor,selling_price:u.price})));if(ins.error)throw ins.error;
     await loadCloud();resetProductForm();alert('Barang berhasil disimpan online.');
   }catch(e){alert('Gagal menyimpan barang: '+e.message)}
+  finally {
+    isSavingProduct = false;
+    if (saveButton) {
+      saveButton.disabled = false;
+      saveButton.textContent = 'Simpan barang';
+    }
+  }
 }
 function editProduct(id){const p=db.products.find(x=>x.id===id);if(!p)return;showTab('products');currentProductImagePath=p.imagePath||'';if(currentProductImagePath){$('pPhotoPreview').src=currentProductImagePath;$('pPhotoPreview').style.display='block'}else clearProductPhoto();$('editId').value=p.id;$('pName').value=p.name;$('pBarcode').value=p.barcode||'';$('pCategory').value=p.category||'';$('pBase').value=p.base;$('pStock').value=p.stock;$('pCost').value=p.cost;$('pMin').value=p.min||0;$('pPackageUnit').value=p.packageUnit||'';$('pPackageCost').value=p.packageCost??'';$('pPackageFactor').value=p.packageFactor??'';$('pSourceShop').value=p.sourceShop||'';$('pProductNotes').value=p.productNotes||'';$('pRegisteredAt').value=p.registeredAt?new Date(p.registeredAt).toLocaleString('id-ID'):'Tanggal belum tersedia';$('productFormTitle').textContent='Edit barang: '+p.name;$('unitEditor').innerHTML='';(p.units||[]).forEach(addUnitEditor);window.scrollTo(0,0)}
 function renderProducts(){refreshProductFieldSuggestions();const q=($('productSearch')?.value||'').toLowerCase();const arr=db.products.filter(p=>(p.name+' '+p.barcode+' '+p.category).toLowerCase().includes(q));$('productList').innerHTML=arr.length?arr.map(p=>`<div class="item"><div class="row" style="align-items:flex-start">${p.imagePath?`<img class="product-photo" src="${escapeHtml(p.imagePath)}" alt="${escapeHtml(p.name)}" loading="lazy">`:''}<div class="grow"><div class="itemtop"><div><div class="itemname">${escapeHtml(p.name)}</div><div class="muted">${escapeHtml(p.barcode||'Tanpa barcode')} · Modal ${fmt(p.cost)}/${escapeHtml(p.base)}</div></div><span class="pill ${p.stock<=p.min?'low':''}">Stok ${p.stock} ${escapeHtml(p.base)}</span></div><div class="muted">${(p.units||[]).map(u=>`${escapeHtml(u.name)}: ${fmt(u.price)} (isi ${u.factor})`).join(' · ')}</div><div class="muted">${p.packageUnit?`Modal ${escapeHtml(p.packageUnit)}: ${fmt(p.packageCost)} (isi ${p.packageFactor}) · `:''}${p.sourceShop?`Toko: ${escapeHtml(p.sourceShop)} · `:''}${p.registeredAt?`Input: ${new Date(p.registeredAt).toLocaleDateString('id-ID')} · `:''}${p.productNotes?`Ket: ${escapeHtml(p.productNotes)}`:''}</div></div></div><div class="itemactions"><button class="small" onclick="editProduct('${p.id}')">Edit</button><button class="small" onclick="addCart('${p.id}')">＋ Kasir</button><button class="small danger" onclick="deleteProduct('${p.id}')">Hapus</button></div></div>`).join(''):'<p class="muted">Belum ada barang.</p>';refreshProductSelect()}
