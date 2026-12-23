@@ -225,6 +225,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+let productBarcodeStream=null, productBarcodeTimer=null;
 const SUPABASE_URL='https://sstvcqbfofeeiugbrcoj.supabase.co';
 const SUPABASE_KEY='sb_publishable_MO1BW6Jkn2uR7KLu7PYAEg_WYbvPWF_';
 const STORE_ID='e9fc271c-9e3d-4bcf-a949-a0ad6e988e11';
@@ -484,7 +485,6 @@ function importData(){alert('Pemulihan backup lokal belum tersedia pada versi on
 function saveSettings(){alert('Pengaturan struk tersimpan pada sesi ini.')}
 function resetAll(){alert('Reset data cloud dinonaktifkan demi keamanan.')}
 let scannerStream=null;
-let productBarcodeStream=null, productBarcodeTimer=null;
 async function startProductBarcodeScan(){
   if(!('BarcodeDetector' in window)){alert('Browser ini belum mendukung pemindaian barcode kamera. Coba Chrome terbaru atau gunakan scanner Bluetooth / ketik barcode.');return}
   if(!navigator.mediaDevices?.getUserMedia){alert('Akses kamera tidak tersedia. Pastikan aplikasi dibuka melalui HTTPS dan izin kamera diaktifkan.');return}
