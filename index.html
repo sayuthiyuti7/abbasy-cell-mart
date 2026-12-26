@@ -43,6 +43,12 @@
 </header>
 <main class="wrap">
 <section id="sale" class="panel active">
+  <div class="card" id="offlinePanel" style="border-left:5px solid #157347">
+    <div class="row"><b id="connectionLabel">Memeriksa koneksi…</b><span class="grow"></span><span class="pill" id="pendingSyncCount">0 antrean</span></div>
+    <div class="muted" id="offlineDetail" style="margin-top:6px">Transaksi online akan tersimpan ke Supabase. Jika internet terputus, penjualan dapat masuk antrean di HP ini.</div>
+    <div id="offlineConflictList" class="notice hidden" style="margin-top:8px"></div>
+    <button class="small" id="syncNowBtn" style="margin-top:8px" onclick="syncOfflineQueue()">Sinkronkan sekarang</button>
+  </div>
   <div class="layout">
   <div>
     <div class="card">
@@ -206,7 +212,7 @@
 <section id="settings" class="panel">
   <div class="card">
     <h2>Backup & pengaturan</h2>
-    <div class="notice">Data produk, stok, dan transaksi tersimpan online di Supabase dan dapat diakses dari HP yang login ke toko yang sama.</div>
+    <div class="notice">Data utama tersimpan di Supabase. Snapshot katalog dan antrean penjualan offline disimpan di perangkat ini; sinkronkan setelah internet kembali.</div>
     <div class="actions" style="margin-top:12px"><button class="primary" onclick="exportData()">Unduh backup JSON</button><button onclick="document.getElementById('importFile').click()">Pulihkan backup</button><input id="importFile" class="hidden" type="file" accept="application/json" onchange="importData(event)"><button onclick="exportSalesCSV()">Ekspor penjualan CSV</button></div>
     <hr class="divider">
     <div class="field"><label>Nama toko pada struk</label><input id="storeName" value="Abbasy Cell & Mart"></div>
@@ -217,7 +223,7 @@
     <button class="danger" onclick="resetAll()">Hapus semua data aplikasi</button>
     <hr class="divider">
     <h3>Batasan saat ini</h3>
-    <ul class="footerhint"><li>Data disimpan online di Supabase; perlu koneksi internet untuk transaksi.</li><li>QRIS dan transfer hanya dicatat, bukan diverifikasi otomatis.</li><li>Cetak tergantung dukungan Android/browser dan printer. Coba cetak halaman uji terlebih dahulu.</li><li>Scan kamera memerlukan browser yang mendukung BarcodeDetector dan halaman HTTPS/localhost.</li></ul>
+    <ul class="footerhint"><li>Penjualan offline disimpan sementara di perangkat ini dan disinkronkan saat internet kembali. Login pertama dan pemuatan katalog tetap memerlukan internet.</li><li>QRIS dan transfer hanya dicatat, bukan diverifikasi otomatis.</li><li>Cetak tergantung dukungan Android/browser dan printer. Coba cetak halaman uji terlebih dahulu.</li><li>Scan kamera memerlukan browser yang mendukung BarcodeDetector dan halaman HTTPS/localhost.</li></ul>
   </div>
 </section>
 </main>
@@ -230,6 +236,76 @@ const SUPABASE_URL='https://sstvcqbfofeeiugbrcoj.supabase.co';
 const SUPABASE_KEY='sb_publishable_MO1BW6Jkn2uR7KLu7PYAEg_WYbvPWF_';
 const STORE_ID='e9fc271c-9e3d-4bcf-a949-a0ad6e988e11';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+// Offline-first sales queue. Each device has a stable local ID; server-side
+// client_transaction_id uniqueness makes retries safe after a lost response.
+const OFFLINE_DB_NAME='abbasy-offline-v1';
+const OFFLINE_DB_VERSION=1;
+const DEVICE_ID_KEY='abbasy_device_id_v1';
+const PROFILE_KEY='abbasy_offline_profile_v1';
+let offlineDbPromise=null, syncInProgress=false;
+function getDeviceId(){let id=localStorage.getItem(DEVICE_ID_KEY);if(!id){id=uid();localStorage.setItem(DEVICE_ID_KEY,id)}return id}
+function openOfflineDb(){
+ if(offlineDbPromise)return offlineDbPromise;
+ offlineDbPromise=new Promise((resolve,reject)=>{
+  const req=indexedDB.open(OFFLINE_DB_NAME,OFFLINE_DB_VERSION);
+  req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta');if(!d.objectStoreNames.contains('queue')){const q=d.createObjectStore('queue',{keyPath:'client_transaction_id'});q.createIndex('created_at','created_at')}};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });return offlineDbPromise;
+}
+async function idbGet(store,key){const d=await openOfflineDb();return new Promise((resolve,reject)=>{const r=d.transaction(store,'readonly').objectStore(store).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+async function idbPut(store,value,key){const d=await openOfflineDb();return new Promise((resolve,reject)=>{const tx=d.transaction(store,'readwrite');const r=key===undefined?tx.objectStore(store).put(value):tx.objectStore(store).put(value,key);tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
+async function idbDelete(store,key){const d=await openOfflineDb();return new Promise((resolve,reject)=>{const tx=d.transaction(store,'readwrite');tx.objectStore(store).delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+async function idbAll(store){const d=await openOfflineDb();return new Promise((resolve,reject)=>{const r=d.transaction(store,'readonly').objectStore(store).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
+async function saveOfflineSnapshot(){
+ const snapshot={products:db.products,sales:db.sales,stockMoves:db.stockMoves,suppliers:db.suppliers,quotes:db.quotes,purchases:db.purchases,saved_at:new Date().toISOString()};
+ await idbPut('meta',snapshot,'snapshot');
+}
+async function loadOfflineSnapshot(){
+ const snap=await idbGet('meta','snapshot');if(!snap)return false;
+ db.products=snap.products||[];db.sales=snap.sales||[];db.stockMoves=snap.stockMoves||[];db.suppliers=snap.suppliers||[];db.quotes=snap.quotes||[];db.purchases=snap.purchases||[];
+ refreshProductFieldSuggestions();renderAll();return true;
+}
+function isNetworkFailure(e){const m=String(e?.message||e||'').toLowerCase();return !navigator.onLine||m.includes('failed to fetch')||m.includes('networkerror')||m.includes('network request failed')||m.includes('fetch failed')||m.includes('load failed')}
+async function updateOfflineStatus(){
+ const q=await idbAll('queue').catch(()=>[]);const online=navigator.onLine;
+ if($('connectionLabel'))$('connectionLabel').textContent=online?'🟢 Terhubung internet':'🟠 Offline — mode antrean aktif';
+ if($('pendingSyncCount'))$('pendingSyncCount').textContent=q.length+' antrean';
+ if($('offlineDetail'))$('offlineDetail').textContent=q.length?(online?'Ada '+q.length+' transaksi menunggu sinkronisasi.':'Penjualan akan disimpan di HP ini dan dikirim saat internet kembali.'):(online?'Penjualan tersimpan ke Supabase.':'Internet mati. Penjualan baru akan masuk antrean lokal.');
+ if($('syncNowBtn'))$('syncNowBtn').disabled=!online||!q.length||syncInProgress;
+}
+async function queueOfflineSale(payload,paymentDraft){
+ const clientId=uid(),deviceId=getDeviceId(),createdAt=new Date().toISOString();
+ const items=cart.map(x=>{const p=db.products.find(z=>z.id===x.productId);return {productId:x.productId,name:x.name,unit:x.unit,qty:Number(x.qty),factor:Number(x.factor),price:Number(x.price),cost:Number(p?.cost)||0,lineTotal:Number(x.qty)*Number(x.price),baseQty:Number(x.qty)*Number(x.factor)}});
+ const method=paymentDraft.values.length>1?'Campuran':paymentDraft.values[0].payment_method==='tunai'?'Tunai':paymentDraft.values[0].payment_method==='qris'?'QRIS':'Transfer';
+ const localSale={id:'local-'+clientId,date:createdAt,items,total:paymentDraft.total,cost:items.reduce((a,x)=>a+x.baseQty*x.cost,0),profit:paymentDraft.total-items.reduce((a,x)=>a+x.baseQty*x.cost,0),payment:method,payments:paymentDraft.values.map(x=>({method:x.payment_method,amount:x.amount,reference:x.reference||''})),cashReceived:method==='Tunai'?paymentDraft.paid:paymentDraft.cash,change:paymentDraft.change,pending:true,stockConflicts:[]};
+ const record={client_transaction_id:clientId,device_id:deviceId,store_id:STORE_ID,created_at:createdAt,p_items:payload,p_payments:paymentDraft.values,local_sale:localSale};
+ await idbPut('queue',record);
+ // Reflect the sale in this device's cached view immediately.
+ db.sales.unshift(localSale);
+ for(const x of items){const p=db.products.find(z=>z.id===x.productId);if(p){const before=Number(p.stock)||0;p.stock=before-x.baseQty;if(before<x.baseQty)localSale.stockConflicts.push({product_name:p.name,stock_before:before,quantity_needed:x.baseQty,stock_after:p.stock})}}
+ await saveOfflineSnapshot();renderAll();cart=[];['payCash','payQris','payTransfer','refQris','refTransfer'].forEach(id=>$(id).value='');renderCart();calcChange();printReceipt(localSale);await updateOfflineStatus();
+ alert('Penjualan tersimpan di HP ini dan menunggu sinkronisasi. Simpan HP ini; jangan hapus data browser sebelum antrean terkirim.');
+}
+async function syncOfflineQueue(){
+ if(syncInProgress||!navigator.onLine||!currentUser)return;
+ syncInProgress=true;await updateOfflineStatus();let synced=0,conflicts=[];
+ try{
+  const queue=(await idbAll('queue')).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  for(const rec of queue){
+   const {data,error}=await sb.rpc('checkout_sale_offline_v1',{p_store_id:rec.store_id,p_client_transaction_id:rec.client_transaction_id,p_device_id:rec.device_id,p_items:rec.p_items,p_payments:rec.p_payments});
+   if(error)throw error;
+   if(!data?.success||!data.sale_id)throw new Error('Respons sinkronisasi tidak lengkap untuk '+rec.client_transaction_id);
+   if(data.stock_conflicts?.length)conflicts.push(...data.stock_conflicts.map(c=>({...c,transaction_id:data.sale_id})));
+   await idbDelete('queue',rec.client_transaction_id);synced++;
+  }
+  if(synced){await loadCloud();if(conflicts.length){$('offlineConflictList').classList.remove('hidden');$('offlineConflictList').textContent='Peringatan konflik stok: '+conflicts.map(c=>c.product_name+' (stok '+c.stock_before+', perlu '+c.quantity_needed+')').join('; ')+'. Periksa stok fisik dan lakukan koreksi stok.';}}
+ }catch(e){console.error('Sinkronisasi offline:',e);if(!isNetworkFailure(e))alert('Sinkronisasi berhenti: '+(e.message||e)+'. Antrean yang belum terkirim tetap disimpan.');}
+ finally{syncInProgress=false;await updateOfflineStatus()}
+}
+window.addEventListener('online',()=>{updateOfflineStatus();syncOfflineQueue()});
+window.addEventListener('offline',()=>updateOfflineStatus());
+
 let db={products:[],sales:[],stockMoves:[],suppliers:[],quotes:[],purchases:[],settings:{storeName:'Abbasy Cell & Mart',storeInfo:''}};
 let cart=[], currentUser=null, currentRole=null, refreshTimer=null, stream=null, scanTimer=null;
 const $=id=>document.getElementById(id);
@@ -254,15 +330,21 @@ async function logout(){
 }
 async function startApp(user){
   currentUser=user;
-  const {data:membership,error}=await sb.from('store_members').select('role').eq('store_id',STORE_ID).eq('user_id',user.id).maybeSingle();
-  if(error||!membership){await sb.auth.signOut();showMessage('Akun ini belum terdaftar sebagai anggota toko Abbasy. Hubungi owner.');return}
-  currentRole=membership.role;
+  let membership=null, membershipError=null;
+  try{const r=await sb.from('store_members').select('role').eq('store_id',STORE_ID).eq('user_id',user.id).maybeSingle();membership=r.data;membershipError=r.error}catch(e){membershipError=e}
+  if(membershipError||!membership){
+    let cached=null;try{cached=JSON.parse(localStorage.getItem(PROFILE_KEY)||'null')}catch(e){}
+    if(!navigator.onLine&&cached?.user_id===user.id&&cached?.store_id===STORE_ID){currentRole=cached.role;const restored=await loadOfflineSnapshot();if(!restored){showMessage('Belum ada katalog offline di perangkat ini. Sambungkan internet sekali untuk memuat data.');return}}
+    else{if(!membership){await sb.auth.signOut();showMessage('Akun ini belum terdaftar sebagai anggota toko Abbasy. Hubungi owner.');return}throw membershipError}
+  }else{currentRole=membership.role;localStorage.setItem(PROFILE_KEY,JSON.stringify({user_id:user.id,store_id:STORE_ID,role:currentRole,email:user.email,validated_at:new Date().toISOString()}))}
   $('loginScreen').style.display='none';
   $('sessionInfo').innerHTML=escapeHtml(user.email)+' · '+escapeHtml(currentRole)+' <button class="small" onclick="logout()" style="margin-left:8px;background:#ffffff30;color:white">Keluar</button>';
-  await loadCloud();
+  try{await loadCloud()}catch(e){if(!navigator.onLine){const restored=await loadOfflineSnapshot();if(!restored)throw new Error('Belum ada data offline. Sambungkan internet terlebih dahulu.')}else throw e}
+  await updateOfflineStatus();
+  if(navigator.onLine)syncOfflineQueue();
   if(refreshTimer)clearInterval(refreshTimer);
-  refreshTimer=setInterval(()=>loadCloud().catch(e=>console.error(e)),12000);
-  sb.channel('abbasy-live').on('postgres_changes',{event:'*',schema:'public',table:'products',filter:'store_id=eq.'+STORE_ID},()=>loadCloud()).subscribe();
+  refreshTimer=setInterval(()=>{if(navigator.onLine)loadCloud().catch(e=>console.error(e));updateOfflineStatus()},12000);
+  if(navigator.onLine)sb.channel('abbasy-live').on('postgres_changes',{event:'*',schema:'public',table:'products',filter:'store_id=eq.'+STORE_ID},()=>loadCloud()).subscribe();
 }
 async function loadCloud(){
   if(!currentUser)return;
@@ -285,6 +367,7 @@ async function loadCloud(){
   const saleIds=sales.data.map(s=>s.id);
   let itemRows=[],paymentRows=[];
   if(saleIds.length){const [ir,prm]=await Promise.all([sb.from('sale_items').select('*').in('sale_id',saleIds),sb.from('sale_payments').select('*').in('sale_id',saleIds)]);if(ir.error)throw ir.error;if(prm.error)throw prm.error;itemRows=ir.data;paymentRows=prm.data}
+  const pendingLocal=(db.sales||[]).filter(x=>x.pending);
   db.sales=sales.data.map(s=>{
     const items=itemRows.filter(i=>i.sale_id===s.id).map(i=>({productId:i.product_id,name:(db.products.find(p=>p.id===i.product_id)||{}).name||'Barang',unit:i.unit_name,qty:Number(i.quantity),factor:Number(i.factor),price:Number(i.selling_price),lineTotal:Number(i.subtotal),costTotal:Number(i.base_quantity)*Number(i.cost_price)}));
     const payments=paymentRows.filter(x=>x.sale_id===s.id).map(x=>({method:x.payment_method,amount:Number(x.amount),reference:x.reference||''}));
@@ -292,8 +375,11 @@ async function loadCloud(){
     const payment=s.payment_method==='campuran'?'Campuran ('+payments.map(x=>label(x.method)+' '+fmt(x.amount)).join(' + ')+')':label(s.payment_method);
     return {id:s.id,date:s.created_at,items,total:Number(s.total),cost,profit:Number(s.total)-cost,payment,payments,cashReceived:Number(s.cash_received),change:Number(s.change_amount)};
   });
+  // Keep unsynced local receipts visible while cloud data refreshes.
+  db.sales=[...pendingLocal,...db.sales];
   db.stockMoves=moves.data;
   renderAll();
+  await saveOfflineSnapshot();
 }
 function setProductDatalist(id,values){const el=$(id);if(!el)return;const unique=[...new Set(values.map(v=>String(v??'').trim()).filter(Boolean))];el.innerHTML=unique.map(v=>`<option value="${escapeHtml(v)}"></option>`).join('')}
 function refreshProductFieldSuggestions(){
@@ -431,7 +517,17 @@ async function checkout(){
  if(p.values.length===1&&p.values[0].payment_method==='tunai'&&p.paid<p.total){alert('Uang tunai belum cukup.');return}
  if(p.values.length===1&&p.values[0].payment_method!=='tunai'&&p.paid!==p.total){alert('Nominal QRIS/transfer harus sama dengan total belanja.');return}
  if(p.values.length>1&&p.paid!==p.total){alert('Pembayaran campuran harus tepat sama dengan total belanja.');return}
- try{const payload=cart.map(x=>({product_id:x.productId,unit_name:x.unit,quantity:x.qty}));const {data,error}=await sb.rpc('checkout_sale_v2',{p_store_id:STORE_ID,p_items:payload,p_payments:p.values});if(error)throw error;if(!data||data.success!==true||!data.sale_id)throw new Error('Respons transaksi dari server tidak lengkap.');await loadCloud();const sale=db.sales.find(s=>s.id===data.sale_id);cart=[];['payCash','payQris','payTransfer','refQris','refTransfer'].forEach(id=>$(id).value='');renderCart();calcChange();if(sale)printReceipt(sale);alert('Transaksi berhasil tersimpan online. Kembalian: '+fmt(data.change))}catch(e){alert('Transaksi gagal: '+(e.message||String(e)))}
+ const payload=cart.map(x=>({product_id:x.productId,unit_name:x.unit,quantity:x.qty}));
+ if(!navigator.onLine){try{await queueOfflineSale(payload,p);return}catch(e){alert('Gagal menyimpan antrean offline: '+(e.message||e));return}}
+ try{
+  const {data,error}=await sb.rpc('checkout_sale_v2',{p_store_id:STORE_ID,p_items:payload,p_payments:p.values});
+  if(error)throw error;
+  if(!data||data.success!==true||!data.sale_id)throw new Error('Respons transaksi dari server tidak lengkap.');
+  await loadCloud();const sale=db.sales.find(s=>s.id===data.sale_id);cart=[];['payCash','payQris','payTransfer','refQris','refTransfer'].forEach(id=>$(id).value='');renderCart();calcChange();if(sale)printReceipt(sale);alert('Transaksi berhasil tersimpan online. Kembalian: '+fmt(data.change));
+ }catch(e){
+  if(isNetworkFailure(e)){try{await queueOfflineSale(payload,p)}catch(qe){alert('Koneksi terputus dan antrean gagal disimpan: '+(qe.message||qe))}}
+  else alert('Transaksi gagal: '+(e.message||String(e)));
+ }
 }
 function printReceipt(s){const dt=new Date(s.date).toLocaleString('id-ID');$('receipt').innerHTML=`<h2>${escapeHtml(db.settings.storeName||'Abbasy Cell & Mart')}</h2><div class="center"></div><hr><div>${dt}</div><div>No: ${escapeHtml(s.id.slice(-8).toUpperCase())}</div><hr>${s.items.map(x=>`<div>${escapeHtml(x.name)} (${escapeHtml(x.unit)} x ${x.qty})</div><div class="line"><span>${x.qty} x ${fmt(x.price)}</span><span>${fmt(x.lineTotal)}</span></div>`).join('')}<hr><div class="line"><b>TOTAL</b><b>${fmt(s.total)}</b></div>${s.payments?.length?s.payments.map(x=>`<div class="line"><span>${escapeHtml(x.method.toUpperCase())}</span><span>${fmt(x.amount)}</span></div>`).join(''):`<div class="line"><span>Bayar (${escapeHtml(s.payment)})</span><span>${fmt(s.cashReceived)}</span></div>`}${s.change>0?`<div class="line"><span>Kembalian</span><span>${fmt(s.change)}</span></div>`:''}<hr><div class="center">Terima kasih telah berbelanja!</div>`;window.print()}
 function daySales(){const d=today(),arr=db.sales.filter(s=>s.date.slice(0,10)===d);return {sales:arr.reduce((a,s)=>a+s.total,0),profit:arr.reduce((a,s)=>a+s.profit,0),count:arr.length}}
@@ -538,7 +634,9 @@ async function startScan(){if(!('BarcodeDetector'in window)){alert('Browser belu
 function stopScan(){if(scanTimer)clearTimeout(scanTimer);scanTimer=null;if(scannerStream){scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null}$('scanner').classList.add('hidden');if($('video'))$('video').srcObject=null}
 async function boot(){
  $('reportFrom').value=today().slice(0,8)+'01';$('reportTo').value=today();$('storeName').value='Abbasy Cell & Mart';$('storeInfo').value='';
- resetProductForm();renderCart();
+ resetProductForm();renderCart();getDeviceId();
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(e=>console.warn('Service worker belum aktif:',e))}
+ try{await openOfflineDb();await updateOfflineStatus()}catch(e){console.warn('Penyimpanan offline tidak tersedia:',e)}
  const {data:{session}}=await sb.auth.getSession();
  if(session)await startApp(session.user);
  sb.auth.onAuthStateChange((_event,session)=>{if(session&&!currentUser)startApp(session.user);else if(!session&&currentUser){currentUser=null;$('loginScreen').style.display='flex'}});
